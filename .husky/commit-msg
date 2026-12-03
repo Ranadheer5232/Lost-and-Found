@@ -1,0 +1,1 @@
+node -e 'const fs=require("fs");const msg=fs.readFileSync(process.argv[1],"utf8").trim();const ok=/^(feat|fix|chore|docs|style|refactor|perf|test|build|ci)(\([a-z0-9-]+\))?: .{3,}/.test(msg);if(!ok){console.error("Commit message must follow Conventional Commits (e.g. feat(auth): add password reset)");process.exit(1);}' "$1"

@@ -1,0 +1,16 @@
+{
+  "name": "Lost and Found",
+  "short_name": "Lost & Found",
+  "description": "Campus Lost & Found Portal with Ownership Verification & Custody Chain",
+  "start_url": "/board",
+  "display": "standalone",
+  "background_color": "#f7f6f2",
+  "theme_color": "#c7510f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

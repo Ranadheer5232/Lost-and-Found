@@ -1,0 +1,38 @@
+export type Locale = "en" | "es";
+
+export const DICTIONARY = {
+  en: {
+    brand: "CampusVerify",
+    board: "Public Board",
+    reportLost: "Report Lost",
+    reportFound: "Report Found",
+    myReports: "My Reports",
+    matches: "Matches",
+    security: "Security Desk",
+    admin: "Admin",
+    login: "Sign In",
+    register: "Register",
+    account: "Account Security",
+    signOut: "Sign Out",
+    notifications: "Notifications",
+    markAllRead: "Mark all read",
+    noNotifications: "No notifications yet.",
+  },
+  es: {
+    brand: "CampusVerify",
+    board: "Tablón Público",
+    reportLost: "Reportar Perdido",
+    reportFound: "Reportar Encontrado",
+    myReports: "Mis Reportes",
+    matches: "Coincidencias",
+    security: "Seguridad",
+    admin: "Admin",
+    login: "Iniciar Sesión",
+    register: "Registrarse",
+    account: "Seguridad de Cuenta",
+    signOut: "Salir",
+    notifications: "Notificaciones",
+    markAllRead: "Marcar todo leído",
+    noNotifications: "Sin notificaciones todavía.",
+  },
+} as const;
