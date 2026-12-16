@@ -26,7 +26,8 @@ export interface PublicBoardResponse {
 export const publicBoardService = {
   async listPublicBoard(query: PublicBoardQuery): Promise<PublicBoardResponse> {
     const limit = Math.min(Math.max(query.limit ?? 12, 1), 48);
-    const cacheKey = `board:v${getBoardCacheVersion()}:${JSON.stringify({ ...query, limit })}`;
+    const boundedQ = query.q?.trim().slice(0, 100) || undefined;
+    const cacheKey = `board:v${getBoardCacheVersion()}:${JSON.stringify({ ...query, q: boundedQ, limit })}`;
 
     if (process.env.NODE_ENV !== "test") {
       const cached = await getCachedJson<PublicBoardResponse>(cacheKey);
@@ -65,9 +66,10 @@ export const publicBoardService = {
       filter.occurredAt = occurredRange;
     }
 
-    if (query.q && query.q.trim()) {
-      const escaped = query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (boundedQ) {
+      const escaped = boundedQ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const rx = new RegExp(escaped, "i");
+      // Stage A: use public-safe regex fields exclusively while production text index is migrated
       filter.$or = [
         { title: rx },
         { redactedDescription: rx },
@@ -82,6 +84,7 @@ export const publicBoardService = {
     }
 
     const rows = await ItemModel.find(filter)
+      .select("-embedding")
       .sort({ _id: -1 })
       .limit(limit + 1)
       .lean();
