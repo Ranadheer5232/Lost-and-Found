@@ -3,6 +3,7 @@ import { toPublicDTO, type PublicItemDTO } from "@/server/dtos/itemDto";
 import { ItemModel } from "@/server/models";
 import { getBoardCacheVersion, getCachedJson, setCachedJson } from "@/server/providers/cache";
 import { taxonomyRepository } from "@/server/repositories/taxonomyRepository";
+import { PUBLIC_VISIBLE_ITEM_STATUSES } from "@/lib/constants";
 import { buildDateRangeFilter } from "@/lib/utils";
 
 export interface PublicBoardQuery {
@@ -42,7 +43,7 @@ export const publicBoardService = {
     const locMap = new Map(locations.map((l) => [l._id.toString(), l]));
 
     const filter: Record<string, unknown> = {
-      status: { $in: ["REPORTED", "IN_CUSTODY", "MATCHED", "AGEING", "CLAIMED"] },
+      status: { $in: [...PUBLIC_VISIBLE_ITEM_STATUSES] },
     };
     if (query.type && query.type !== "ALL") {
       filter.type = query.type;
