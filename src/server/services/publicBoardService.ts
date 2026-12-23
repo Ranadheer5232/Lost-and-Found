@@ -3,6 +3,7 @@ import { toPublicDTO, type PublicItemDTO } from "@/server/dtos/itemDto";
 import { ItemModel } from "@/server/models";
 import { getBoardCacheVersion, getCachedJson, setCachedJson } from "@/server/providers/cache";
 import { taxonomyRepository } from "@/server/repositories/taxonomyRepository";
+import { ITEM_STATUSES } from "@/lib/constants";
 import { buildDateRangeFilter } from "@/lib/utils";
 
 export interface PublicBoardQuery {
@@ -26,7 +27,8 @@ export interface PublicBoardResponse {
 export const publicBoardService = {
   async listPublicBoard(query: PublicBoardQuery): Promise<PublicBoardResponse> {
     const limit = Math.min(Math.max(query.limit ?? 12, 1), 48);
-    const cacheKey = `board:v${getBoardCacheVersion()}:${JSON.stringify({ ...query, limit })}`;
+    const boundedQ = query.q?.trim().slice(0, 100) || undefined;
+    const cacheKey = `board:v${getBoardCacheVersion()}:${JSON.stringify({ ...query, q: boundedQ, limit })}`;
 
     if (process.env.NODE_ENV !== "test") {
       const cached = await getCachedJson<PublicBoardResponse>(cacheKey);
@@ -41,7 +43,7 @@ export const publicBoardService = {
     const locMap = new Map(locations.map((l) => [l._id.toString(), l]));
 
     const filter: Record<string, unknown> = {
-      status: { $in: ["REPORTED", "IN_CUSTODY", "MATCHED", "AGEING", "CLAIMED"] },
+      status: { $in: [...ITEM_STATUSES] },
     };
     if (query.type && query.type !== "ALL") {
       filter.type = query.type;
@@ -65,9 +67,10 @@ export const publicBoardService = {
       filter.occurredAt = occurredRange;
     }
 
-    if (query.q && query.q.trim()) {
-      const escaped = query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (boundedQ) {
+      const escaped = boundedQ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const rx = new RegExp(escaped, "i");
+      // Stage A: use public-safe regex fields exclusively while production text index is migrated
       filter.$or = [
         { title: rx },
         { redactedDescription: rx },
@@ -82,6 +85,7 @@ export const publicBoardService = {
     }
 
     const rows = await ItemModel.find(filter)
+      .select("-embedding")
       .sort({ _id: -1 })
       .limit(limit + 1)
       .lean();

@@ -248,7 +248,7 @@ export const itemService = {
 
   async getPublicItemById(itemId: string) {
     const item = await itemRepository.findById(itemId);
-    if (!item || item.status === "DISPOSED") {
+    if (!item) {
       throw new NotFoundError("Item");
     }
     const [category, location] = await Promise.all([

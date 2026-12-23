@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ITEM_STATUSES } from "@/lib/constants";
 import { withApiHandler } from "@/server/policies/rbac";
 import { ItemModel } from "@/server/models";
 import { taxonomyRepository } from "@/server/repositories/taxonomyRepository";
@@ -11,7 +12,7 @@ export const GET = withApiHandler(async () => {
     taxonomyRepository.listLocations(true),
     ItemModel.find({
       type: "FOUND",
-      status: { $in: ["REPORTED", "IN_CUSTODY", "MATCHED", "AGEING", "CLAIMED"] },
+      status: { $in: [...ITEM_STATUSES] },
     })
       .select("locationId")
       .lean(),
@@ -27,7 +28,14 @@ export const GET = withApiHandler(async () => {
   // Group by zone and generalize coordinates (round to 3 decimals ~110m radius) so exact spot is never revealed
   const zones = new Map<
     string,
-    { zone: string; publicAreaLabel: string; count: number; latSum: number; lngSum: number; coords: number }
+    {
+      zone: string;
+      publicAreaLabel: string;
+      count: number;
+      latSum: number;
+      lngSum: number;
+      coords: number;
+    }
   >();
 
   for (const loc of locations) {

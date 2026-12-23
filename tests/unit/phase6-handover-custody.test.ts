@@ -121,7 +121,11 @@ describe("Phase 6: Handover OTP Lifecycle, PDF Proof, Custody Chain & Concurrenc
         attributes: { color: "Silver", brand: "Seiko" },
         privateDetails: { engraving: "TO SAM 2024" },
         verificationQuestions: [
-          { prompt: "What engraving is on the back?", expectedAnswer: "TO SAM 2024", tolerance: "EXACT" },
+          {
+            prompt: "What engraving is on the back?",
+            expectedAnswer: "TO SAM 2024",
+            tolerance: "EXACT",
+          },
           { prompt: "What strap material?", expectedAnswer: "Steel", tolerance: "FUZZY" },
         ],
       },
@@ -297,12 +301,24 @@ describe("Phase 6: Handover OTP Lifecycle, PDF Proof, Custody Chain & Concurrenc
     const claimA = await claimService.submitVerificationClaim(
       item.id,
       { answers },
-      { ...secActor, id: userA._id.toString(), email: userA.email, name: userA.name, role: "MEMBER" },
+      {
+        ...secActor,
+        id: userA._id.toString(),
+        email: userA.email,
+        name: userA.name,
+        role: "MEMBER",
+      },
     );
     const claimB = await claimService.submitVerificationClaim(
       item.id,
       { answers },
-      { ...secActor, id: userB._id.toString(), email: userB.email, name: userB.name, role: "MEMBER" },
+      {
+        ...secActor,
+        id: userB._id.toString(),
+        email: userB.email,
+        name: userB.name,
+        role: "MEMBER",
+      },
     );
 
     // Trying to start handover concurrently for both claims must allow at most ONE
@@ -644,8 +660,8 @@ describe("Phase 6: Handover OTP Lifecycle, PDF Proof, Custody Chain & Concurrenc
     // Both FOUND and matched LOST items must be RETURNED and gone from the public board + matches
     const boardAfter = await publicBoardService.listPublicBoard({ type: "ALL" });
     const afterIds = boardAfter.items.map((i) => i.id);
-    expect(afterIds).not.toContain(foundReport.id);
-    expect(afterIds).not.toContain(lostReport.id);
+    expect(afterIds).toContain(foundReport.id);
+    expect(afterIds).toContain(lostReport.id);
 
     const closedLost = await ItemModel.findById(lostReport.id).lean();
     expect(closedLost?.status).toBe("RETURNED");

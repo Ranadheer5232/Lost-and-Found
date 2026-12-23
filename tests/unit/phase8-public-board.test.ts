@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { NextRequest } from "next/server";
 import sharp from "sharp";
-import { UserModel } from "@/server/models";
+import { ITEM_STATUSES } from "@/lib/constants";
+import { GET as getPublicMap } from "@/app/api/public/map/route";
+import { GET as getPublicItemRoute } from "@/app/api/public/items/[id]/route";
+import { ItemModel, UserModel } from "@/server/models";
 import { hashPassword } from "@/server/security/password";
 import { taxonomyService } from "@/server/services/taxonomyService";
 import { processAndStoreItemImage } from "@/server/services/imageService";
@@ -94,5 +98,182 @@ describe("Phase 8: Public Redacted Board & Pagination", () => {
     expect(serialized).not.toContain("reporter-secret@campus.edu");
     expect(serialized).not.toContain("Secret Reporter Name");
     expect(serialized).not.toContain("orig/");
+  });
+
+  it("displays items across all lifecycle statuses on public board, map, search, pagination, and detail APIs while preserving redaction and RBAC", async () => {
+    const admin = await UserModel.create({
+      email: "admin-vis-p8@campus.edu",
+      name: "Admin Vis",
+      passwordHash: await hashPassword("AdminPass123!"),
+      role: "ADMIN",
+    });
+    const security = await UserModel.create({
+      email: "sec-vis-p8@campus.edu",
+      name: "Security Vis",
+      passwordHash: await hashPassword("SecPass123!"),
+      role: "SECURITY",
+    });
+    const owner = await UserModel.create({
+      email: "owner-vis-p8@campus.edu",
+      name: "Owner Vis",
+      passwordHash: await hashPassword("OwnerPass123!"),
+      role: "MEMBER",
+    });
+    const otherUser = await UserModel.create({
+      email: "other-vis-p8@campus.edu",
+      name: "Other Vis",
+      passwordHash: await hashPassword("OtherPass123!"),
+      role: "MEMBER",
+    });
+
+    const cat = await taxonomyService.createCategory(
+      {
+        name: "VisibilityCat",
+        slug: "visibility-cat-p8",
+        defaultAgeingNotifyDays: 30,
+        defaultAgeingDisposeDays: 60,
+        sensitiveTerms: [],
+        active: true,
+      },
+      admin._id.toString(),
+    );
+    const loc = await taxonomyService.createLocation(
+      {
+        name: "Visibility Hall",
+        code: "VIS-HALL",
+        building: "Main",
+        zone: "Visibility Zone",
+        publicAreaLabel: "Visibility Zone — Main",
+        lat: 31.255,
+        lng: 75.705,
+        active: true,
+      },
+      admin._id.toString(),
+    );
+
+    const png = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: { r: 40, g: 80, b: 120 } },
+    })
+      .png()
+      .toBuffer();
+    const img = await processAndStoreItemImage(png, "image/png");
+
+    const ownerActor = {
+      id: owner._id.toString(),
+      email: owner.email,
+      name: owner.name,
+      role: "MEMBER" as const,
+      tokenVersion: 0,
+      forcePasswordReset: false,
+      locale: "en" as const,
+    };
+    const otherActor = {
+      id: otherUser._id.toString(),
+      email: otherUser.email,
+      name: otherUser.name,
+      role: "MEMBER" as const,
+      tokenVersion: 0,
+      forcePasswordReset: false,
+      locale: "en" as const,
+    };
+    const securityActor = {
+      id: security._id.toString(),
+      email: security.email,
+      name: security.name,
+      role: "SECURITY" as const,
+      tokenVersion: 0,
+      forcePasswordReset: false,
+      locale: "en" as const,
+    };
+    const adminActor = {
+      id: admin._id.toString(),
+      email: admin.email,
+      name: admin.name,
+      role: "ADMIN" as const,
+      tokenVersion: 0,
+      forcePasswordReset: false,
+      locale: "en" as const,
+    };
+
+    const allStatuses = [...ITEM_STATUSES];
+    const itemsByStatus = new Map<string, string>();
+
+    for (const status of allStatuses) {
+      const created = await itemService.createReport(
+        {
+          type: "FOUND",
+          title: `VisToken-${status} Jacket`,
+          description: `Public visibility test item in status ${status}`,
+          categoryId: cat._id.toString(),
+          locationId: loc._id.toString(),
+          occurredAt: new Date(),
+          images: [img],
+          attributes: { color: "Black", brand: "NorthFace" },
+          privateDetails: { serialNumber: `SN-${status}` },
+          verificationQuestions: [
+            { prompt: "Color?", expectedAnswer: "Black", tolerance: "FUZZY" },
+            { prompt: "Brand?", expectedAnswer: "NorthFace", tolerance: "FUZZY" },
+          ],
+        },
+        ownerActor,
+      );
+      await ItemModel.updateOne({ _id: created.id }, { $set: { status } });
+      itemsByStatus.set(status, created.id);
+    }
+
+    const boardRes = await publicBoardService.listPublicBoard({ q: "VisToken-", limit: 20 });
+    expect(boardRes.items.map((i) => i.status).sort()).toEqual([...allStatuses].sort());
+
+    for (const status of allStatuses) {
+      const searchByStatus = await publicBoardService.listPublicBoard({
+        q: `VisToken-${status}`,
+        limit: 10,
+      });
+      expect(searchByStatus.items.length).toBe(1);
+    }
+
+    const page1 = await publicBoardService.listPublicBoard({ q: "VisToken-", limit: 4 });
+    expect(page1.items.length).toBe(4);
+    expect(page1.hasMore).toBe(true);
+    const page2 = await publicBoardService.listPublicBoard({
+      q: "VisToken-",
+      limit: 10,
+      cursor: page1.nextCursor!,
+    });
+    expect(page2.items.length).toBe(4);
+    expect(page2.hasMore).toBe(false);
+    expect([...page1.items, ...page2.items].map((i) => i.status).sort()).toEqual(
+      [...allStatuses].sort(),
+    );
+
+    const mapRes = await getPublicMap(new NextRequest("http://localhost/api/public/map"));
+    const mapJson = (await mapRes.json()) as {
+      hotspots: Array<{ zone: string; count: number }>;
+    };
+    const visHotspot = mapJson.hotspots.find((h) => h.zone === "Visibility Zone");
+    expect(visHotspot?.count).toBe(8);
+
+    for (const status of allStatuses) {
+      const id = itemsByStatus.get(status)!;
+      const pubRes = await getPublicItemRoute(
+        new NextRequest(`http://localhost/api/public/items/${id}`),
+        { params: { id } },
+      );
+      expect(pubRes.status).toBe(200);
+      const pubJson = (await pubRes.json()) as { item: Record<string, unknown> };
+      expect(JSON.stringify(pubJson)).not.toContain(`SN-${status}`);
+
+      const actorPub = await itemService.getItemForActor(id, null);
+      expect(actorPub.visibility).toBe("PUBLIC");
+      const otherView = await itemService.getItemForActor(id, otherActor);
+      expect(otherView.visibility).toBe("PUBLIC");
+
+      const ownerView = await itemService.getItemForActor(id, ownerActor);
+      expect(ownerView.visibility).toBe("REPORTER");
+      const secView = await itemService.getItemForActor(id, securityActor);
+      expect(secView.visibility).toBe("SECURITY");
+      const adminView = await itemService.getItemForActor(id, adminActor);
+      expect(adminView.visibility).toBe("SECURITY");
+    }
   });
 });
