@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { PUBLIC_VISIBLE_ITEM_STATUSES } from "@/lib/constants";
+import { ITEM_STATUSES } from "@/lib/constants";
 import { withApiHandler } from "@/server/policies/rbac";
 import { ItemModel } from "@/server/models";
 import { taxonomyRepository } from "@/server/repositories/taxonomyRepository";
@@ -12,7 +12,7 @@ export const GET = withApiHandler(async () => {
     taxonomyRepository.listLocations(true),
     ItemModel.find({
       type: "FOUND",
-      status: { $in: [...PUBLIC_VISIBLE_ITEM_STATUSES] },
+      status: { $in: [...ITEM_STATUSES] },
     })
       .select("locationId")
       .lean(),

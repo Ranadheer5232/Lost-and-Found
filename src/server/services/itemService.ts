@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { isPubliclyVisibleStatus } from "@/lib/constants";
 import { itemRepository } from "@/server/repositories/itemRepository";
 import { taxonomyRepository } from "@/server/repositories/taxonomyRepository";
 import { userRepository } from "@/server/repositories/userRepository";
@@ -240,9 +239,6 @@ export const itemService = {
     if (item.type !== "FOUND") {
       throw new ForbiddenError("You do not have permission to view this lost report");
     }
-    if (!isPubliclyVisibleStatus(item.status)) {
-      throw new NotFoundError("Item");
-    }
 
     return {
       visibility: "PUBLIC" as const,
@@ -252,7 +248,7 @@ export const itemService = {
 
   async getPublicItemById(itemId: string) {
     const item = await itemRepository.findById(itemId);
-    if (!item || !isPubliclyVisibleStatus(item.status)) {
+    if (!item) {
       throw new NotFoundError("Item");
     }
     const [category, location] = await Promise.all([

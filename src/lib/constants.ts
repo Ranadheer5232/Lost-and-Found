@@ -16,17 +16,6 @@ export const ITEM_STATUSES = [
 ] as const;
 export type ItemStatus = (typeof ITEM_STATUSES)[number];
 
-export const PUBLIC_VISIBLE_ITEM_STATUSES = [
-  "REPORTED",
-  "IN_CUSTODY",
-  "MATCHED",
-  "AGEING",
-] as const satisfies readonly ItemStatus[];
-
-export function isPubliclyVisibleStatus(status: ItemStatus): boolean {
-  return (PUBLIC_VISIBLE_ITEM_STATUSES as readonly ItemStatus[]).includes(status);
-}
-
 export const CLAIM_STATUSES = [
   "SUBMITTED",
   "VERIFICATION_PASSED",

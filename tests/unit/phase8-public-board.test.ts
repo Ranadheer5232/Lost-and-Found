@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { NextRequest } from "next/server";
 import sharp from "sharp";
-import { PUBLIC_VISIBLE_ITEM_STATUSES } from "@/lib/constants";
+import { ITEM_STATUSES } from "@/lib/constants";
 import { GET as getPublicMap } from "@/app/api/public/map/route";
 import { GET as getPublicItemRoute } from "@/app/api/public/items/[id]/route";
 import { ItemModel, UserModel } from "@/server/models";
@@ -100,7 +100,7 @@ describe("Phase 8: Public Redacted Board & Pagination", () => {
     expect(serialized).not.toContain("orig/");
   });
 
-  it("exposes only REPORTED/IN_CUSTODY/MATCHED/AGEING publicly and hides CLAIMED/RETURNED/DISPOSED/ELIGIBLE_FOR_DISPOSAL across board, map, search, pagination, and detail APIs", async () => {
+  it("displays items across all lifecycle statuses on public board, map, search, pagination, and detail APIs while preserving redaction and RBAC", async () => {
     const admin = await UserModel.create({
       email: "admin-vis-p8@campus.edu",
       name: "Admin Vis",
@@ -195,16 +195,10 @@ describe("Phase 8: Public Redacted Board & Pagination", () => {
       locale: "en" as const,
     };
 
-    const allowedStatuses = [...PUBLIC_VISIBLE_ITEM_STATUSES];
-    const restrictedStatuses = [
-      "CLAIMED",
-      "RETURNED",
-      "DISPOSED",
-      "ELIGIBLE_FOR_DISPOSAL",
-    ] as const;
+    const allStatuses = [...ITEM_STATUSES];
     const itemsByStatus = new Map<string, string>();
 
-    for (const status of [...allowedStatuses, ...restrictedStatuses]) {
+    for (const status of allStatuses) {
       const created = await itemService.createReport(
         {
           type: "FOUND",
@@ -228,59 +222,51 @@ describe("Phase 8: Public Redacted Board & Pagination", () => {
     }
 
     const boardRes = await publicBoardService.listPublicBoard({ q: "VisToken-", limit: 20 });
-    expect(boardRes.items.map((i) => i.status).sort()).toEqual([...allowedStatuses].sort());
+    expect(boardRes.items.map((i) => i.status).sort()).toEqual([...allStatuses].sort());
 
-    for (const restricted of restrictedStatuses) {
-      const searchRestricted = await publicBoardService.listPublicBoard({
-        q: `VisToken-${restricted}`,
+    for (const status of allStatuses) {
+      const searchByStatus = await publicBoardService.listPublicBoard({
+        q: `VisToken-${status}`,
         limit: 10,
       });
-      expect(searchRestricted.items.length).toBe(0);
+      expect(searchByStatus.items.length).toBe(1);
     }
 
-    const page1 = await publicBoardService.listPublicBoard({ q: "VisToken-", limit: 2 });
-    expect(page1.items.length).toBe(2);
+    const page1 = await publicBoardService.listPublicBoard({ q: "VisToken-", limit: 4 });
+    expect(page1.items.length).toBe(4);
     expect(page1.hasMore).toBe(true);
     const page2 = await publicBoardService.listPublicBoard({
       q: "VisToken-",
       limit: 10,
       cursor: page1.nextCursor!,
     });
-    expect(page2.items.length).toBe(2);
+    expect(page2.items.length).toBe(4);
     expect(page2.hasMore).toBe(false);
-    const paginatedStatuses = [...page1.items, ...page2.items].map((i) => i.status);
-    for (const restricted of restrictedStatuses) {
-      expect(paginatedStatuses).not.toContain(restricted);
-    }
+    expect([...page1.items, ...page2.items].map((i) => i.status).sort()).toEqual(
+      [...allStatuses].sort(),
+    );
 
     const mapRes = await getPublicMap(new NextRequest("http://localhost/api/public/map"));
     const mapJson = (await mapRes.json()) as {
       hotspots: Array<{ zone: string; count: number }>;
     };
     const visHotspot = mapJson.hotspots.find((h) => h.zone === "Visibility Zone");
-    expect(visHotspot?.count).toBe(4);
+    expect(visHotspot?.count).toBe(8);
 
-    for (const status of allowedStatuses) {
+    for (const status of allStatuses) {
       const id = itemsByStatus.get(status)!;
       const pubRes = await getPublicItemRoute(
         new NextRequest(`http://localhost/api/public/items/${id}`),
         { params: { id } },
       );
       expect(pubRes.status).toBe(200);
+      const pubJson = (await pubRes.json()) as { item: Record<string, unknown> };
+      expect(JSON.stringify(pubJson)).not.toContain(`SN-${status}`);
+
       const actorPub = await itemService.getItemForActor(id, null);
       expect(actorPub.visibility).toBe("PUBLIC");
-    }
-
-    for (const restricted of restrictedStatuses) {
-      const id = itemsByStatus.get(restricted)!;
-      const pubRes = await getPublicItemRoute(
-        new NextRequest(`http://localhost/api/public/items/${id}`),
-        { params: { id } },
-      );
-      expect(pubRes.status).toBe(404);
-      await expect(itemService.getPublicItemById(id)).rejects.toThrow(/not found/i);
-      await expect(itemService.getItemForActor(id, null)).rejects.toThrow(/not found/i);
-      await expect(itemService.getItemForActor(id, otherActor)).rejects.toThrow(/not found/i);
+      const otherView = await itemService.getItemForActor(id, otherActor);
+      expect(otherView.visibility).toBe("PUBLIC");
 
       const ownerView = await itemService.getItemForActor(id, ownerActor);
       expect(ownerView.visibility).toBe("REPORTER");
