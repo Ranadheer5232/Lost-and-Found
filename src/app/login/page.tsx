@@ -26,7 +26,7 @@ export default function LoginPage() {
     resolver: zodResolver(loginSchema),
   });
 
-  async function submitCredentials(email: string, password: string) {
+  async function submitCredentials(email: string, password: string, redirectTo?: string) {
     setErrorMsg(null);
     setLoading(true);
     try {
@@ -39,9 +39,24 @@ export default function LoginPage() {
         setErrorMsg("Invalid email or password.");
         return;
       }
-      await refreshUser();
+      const signedInUser = await refreshUser();
+
+      if (!signedInUser) {
+        setErrorMsg("Signed in, but we couldn't load your account. Please try again.");
+        return;
+      }
+
+      const destination = signedInUser.forcePasswordReset
+        ? "/account/security?forceReset=1"
+        : (redirectTo ??
+          (signedInUser.role === "ADMIN"
+            ? "/admin"
+            : signedInUser.role === "SECURITY"
+              ? "/security"
+              : "/board"));
+
       toast("Signed in", `Welcome (${email})`, "success");
-      router.push("/board");
+      router.replace(destination);
       router.refresh();
     } catch {
       setErrorMsg("Unable to sign in right now.");

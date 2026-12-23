@@ -27,7 +27,7 @@ interface LiveOtpNotice {
 
 interface AppContextValue {
   user: ClientUser | null;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<ClientUser | null>;
   toast: (title: string, description?: string, tone?: "info" | "success" | "error") => void;
   liveOtpByLink: Record<string, LiveOtpNotice>;
   setLiveOtp: (link: string, notice: LiveOtpNotice) => void;
@@ -100,16 +100,19 @@ export function AppProviders({
     localStorage.setItem("cv-locale", loc);
   }, []);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (): Promise<ClientUser | null> => {
     try {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
-        setUser(data.user ?? null);
+        const nextUser = (data.user ?? null) as ClientUser | null;
+        setUser(nextUser);
+        return nextUser;
       }
     } catch {
       // ignore transient network errors
     }
+    return null;
   }, []);
 
   const toast = useCallback(
